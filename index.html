@@ -241,7 +241,7 @@ input[type=date]{max-width:100%;padding-inline:6px}
           </div>
           <div class="footline small"><span id="balance"></span><span id="strategy"></span></div>
         </div>
-        <p class="callout" id="mismatch" hidden></p>
+        <p class="callout" id="mismatch" role="status" hidden></p>
         <details id="source"><summary id="compare">谭成义方案 · 查看两种饮食日的配比</summary><div id="reference"></div></details>
         <section class="panel">
           <div class="row"><h2>40 天日历</h2><div class="legend"><span><i style="background:#c0e9d1"></i>力量训练</span><span><i style="background:#e8ede8"></i>休息</span><span id="highKey"><i style="background:#ffe5a8"></i>高碳日</span></div></div>
@@ -372,11 +372,11 @@ function readSettings(){
     target=[Math.round((budget-fat*9-protein*4)/4),protein,fat];
   }
   const total=energy(target);
-  if(video && total<1200)return {error:'按视频配比，常规日仅 '+total+' 千卡，低于本工具的生成下限（1200 千卡）。请先与营养师核对。'};
-  if(bmi<14 || bmi>=40 || maintenance<1100 || maintenance>5500 || total<1200 || total>5500 || target[1]*4>total*0.35 || (fixed && total<maintenance*0.75)){
+  if(bmi<14 || bmi>=40 || maintenance<1100 || maintenance>5500 || total>5500 || target[1]*4>total*0.35){
     return {error:'这些数据超出本简化模型的估算范围。请核对单位，或请营养师按实际情况评估。'};
   }
   if(fixed && bmi<18.5 && total<maintenance)return {error:'当前体重偏低，自定热量低于估计维持量。请先与营养师核对目标。'};
+  if(fixed && total<maintenance*0.75)return {error:'自定热量比估计维持量低超过 25%，超出自定克数模式的估算范围。请核对输入或咨询营养师。'};
   return {age,weight,height,goal,sex,activity,days,maintenance,resting,target,video,fixed,
     start:data.get('start'),home:data.get('place')==='home',duration:parseInt(data.get('duration'),10),
     fourMeals:data.get('mealCount')==='4'};
@@ -468,17 +468,21 @@ function renderDay(){
 }
 
 function planNote(p){
+  const regular=energy(p.target);
+  const notes=[];
+  if(regular<1200){
+    notes.push((p.video?'常规日':'每日')+'仅 '+regular+' 千卡，低于 1200 千卡，可能难以满足营养需求。结果仅供参考，采用前请咨询医生或营养师。');
+  }
   if(p.video){
-    const regular=energy(p.target);
     const average=Math.round(((40-highDays.length)*regular+highDays.length*energy(p.video.highGrams))/40);
-    if(average>=p.maintenance)return '这套配比日均约 '+average+' 千卡，已达到或超过估计维持量。请核对目标。';
-    if(regular<p.maintenance*0.75)return '常规日比估计维持量低超过 25%，请先核对这套短期减脂方案是否适合你。';
+    if(average>=p.maintenance)notes.push('这套配比日均约 '+average+' 千卡，已达到或超过估计维持量。请核对目标。');
+    if(regular<p.maintenance*0.75)notes.push('常规日比估计维持量低超过 25%，热量缺口较大。');
   }
-  const delta=energy(p.target)-p.maintenance;
+  const delta=regular-p.maintenance;
   if(p.fixed && ({cut:delta>=0,gain:delta<=0,hold:Math.abs(delta)>p.maintenance*.05})[p.goal]){
-    return '自定总热量与估算的'+goals[p.goal]+'方向不一致。下表仍按你填写的克数分餐，请核对活动量和目标。';
+    notes.push('自定总热量与估算的'+goals[p.goal]+'方向不一致。下表仍按你填写的克数分餐，请核对活动量和目标。');
   }
-  return '';
+  return notes.join(' ');
 }
 
 function showReference(p){
